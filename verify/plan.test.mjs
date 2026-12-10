@@ -209,4 +209,33 @@ assert.equal(
   '同一会话同一动作去重'
 );
 
+// Lean-verified 回归：重命名命名空间必须包含受保护会话标题，避免撞名
+const protectedCollisionPlan = buildPlan(
+  {
+    rows: [
+      {
+        sessionId: 'cur-open',
+        title: 'API Design',
+        firstPrompt: 'API Design',
+        turns: 2,
+        updatedAt: NOW - 10_000,
+      },
+      {
+        sessionId: 'old-noisy',
+        title: '你是一个架构师，请帮我做 API Design',
+        firstPrompt: 'API Design',
+        turns: 2,
+        updatedAt: NOW - 2 * 60 * 60 * 1000,
+      },
+    ],
+  },
+  { now: NOW, protectedIds: ['cur-open'] }
+);
+const renamedOld = protectedCollisionPlan.groups
+  .flatMap((g) => g.items)
+  .find((item) => item.sessionId === 'old-noisy' && item.action === 'rename');
+if (renamedOld) {
+  assert.notEqual(renamedOld.nextTitle, 'API Design', '重命名结果不得与受保护会话重名');
+}
+
 console.log('plan.test.mjs: ok');

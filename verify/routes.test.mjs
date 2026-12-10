@@ -130,6 +130,24 @@ try {
   const wrongMethod = await call('/plan', { method: 'POST', headers: WRITE_HEADERS, body: '{}' });
   assert.equal(wrongMethod.status, 404, '方法不匹配时按未知路径处理');
 
+  // Lean-verified 回归：?keep= 空串不关闭保留保护（应为 undefined 而非 0）
+  const emptyKeep = await call('/plan?keep=');
+  assert.equal(emptyKeep.status, 200);
+  assert.equal(seen.at(-1)[1].keepPerWorkspace, undefined, '空 keep 参数不应被 Number("") 解析为 0');
+
+  // Lean-verified 回归：trust 返回 NaN/空串/越界状态码时必须失败关闭为 403
+  for (const bad of [Number.NaN, '', false, 999]) {
+    trustResult = bad;
+    const r = await call('/health');
+    assert.equal(r.status, 403, `非法守卫返回值 ${String(bad)} 必须失败关闭为 403`);
+  }
+  trustResult = undefined;
+
+  // Lean-verified 回归：未传 trust 守卫的路由器也必须失败关闭为 403
+  const bareRes = { status: null, writeHead(s) { this.status = s; }, end() {} };
+  await createTidyRouter(engine, {})({ method: 'GET', url: `${TIDY_ROUTE_BASE}/health`, headers: {} }, bareRes);
+  assert.equal(bareRes.status, 403, '缺失 trust 守卫必须按 403 拒绝');
+
   console.log('routes.test.mjs: ok');
 } finally {
   await new Promise((resolve) => server.close(resolve));
