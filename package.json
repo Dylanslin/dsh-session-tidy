@@ -59,10 +59,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/349840432m-dev/dsh-session-tidy.git"
+    "url": "git+https://github.com/Dylanslin/dsh-session-tidy.git"
   },
-  "homepage": "https://github.com/349840432m-dev/dsh-session-tidy#readme",
+  "homepage": "https://github.com/Dylanslin/dsh-session-tidy#readme",
   "bugs": {
-    "url": "https://github.com/349840432m-dev/dsh-session-tidy/issues"
+    "url": "https://github.com/Dylanslin/dsh-session-tidy/issues"
   }
 }
