@@ -49,7 +49,6 @@ await writeFile(
   MANIFEST_FILE,
   `${JSON.stringify(
     {
-      generatedAt: new Date().toISOString(),
       moduleId: MODULE_ID,
       cssBytes: Buffer.byteLength(css),
       runtimeBytes: Buffer.byteLength(runtime),

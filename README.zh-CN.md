@@ -24,6 +24,21 @@
 - 「保留最近 N 条」只作用于 `workspace.json` 里登记过的工作区，未归属的散会话不碰；
 - 每批动作写进 `data/undo.json`，保留最近 5 批，浮层里一键「撤销上次整理」。
 
+## 内容分类归档（v0.2.2）
+
+`dsh-test/06-系统杂项/归档目录/` 是归档会话的**内容分类目录**（按标题 + 首句归类）。
+
+- Host 半边监听 `domain/changed`（workspace 域）：在侧栏点「归档」或「会话整理」归档新会话后，
+  自动按标题 + 首句初分，追加 `archive-categories.json`，并重写分类 Markdown 与 `archive-index.csv`；
+- 侧栏新增「归档目录」入口（`sidebar.panellist` + `main`）：打开后按分类显示已归档对话的**名称**，
+  支持搜索标题 / session ID、按分类筛选；workspace 归档集合变化时自动刷新；
+- 空会话不参与分类，也不写进归档目录，继续留在 `~/.dsh/sessions/`；
+- 已有 147 条非空归档采用 2026-12-23 用户确认的分类（`method: manual`）；
+  自动初分只用于之后的未知归档（`method: auto`），拿不准落到「其他」；
+- 改分类：编辑 `06-系统杂项/归档目录/archive-categories.json` 中该 sessionId 的 `category`，
+  再运行 `node 06-系统杂项/归档目录/build.mjs`；
+- 这一层只写 `06-系统杂项/归档目录/`，不改 `workspace.json`，也不移动会话日志。
+
 ## 安装
 
 要求：DeepSeek Harness `>= 0.2.0`（桌面版 0.2.2 核对）、Node `>= 20`。
@@ -48,7 +63,8 @@ dsh plugin --profile <profile> add link:/绝对路径/dsh-session-tidy
 
 - 只读本机文件，不联网、不调用任何模型；
 - 标题是**确定性清洗**，不是语义总结——改完长什么样，预览里逐条可见；
-- 写入只发生在你点「一键整理」之后，且只改标题与归档标记。
+- 整理动作的写入只发生在你点「一键整理」之后，且只改标题与归档标记；
+  归档分类目录由 workspace 归档变更被动触发更新（只写 `06-系统杂项/归档目录/`，不改宿主状态）。
 
 ## 本地 HTTP 接口
 
@@ -58,16 +74,18 @@ Host 半边在 DSH 自带 webServer 上注册同源前缀路由，供 Web 半边
 |---|---|---|
 | `/session-tidy-api/status` | GET | 插件健康状态、缓存状态、上次整理结果 |
 | `/session-tidy-api/plan` | GET | 整理建议（`?refresh=1` 跳过 10 秒缓存） |
+| `/session-tidy-api/archive-catalog` | GET | 按内容分类的归档目录（标题索引，只读） |
 | `/session-tidy-api/apply` | POST | `{batchId?, actions:[{kind:'rename'\|'archive'\|'unarchive', sessionId, title?}]}` |
 | `/session-tidy-api/undo` | GET | 撤销账本摘要（最近 5 批） |
 | `/session-tidy-api/undo` | POST | 撤销最近一批 |
 
 写操作走宿主服务：`sessionController.rename()` 与 `workspaceRegistry.archiveSession()` / `unarchiveSession()`。
 
-访问控制：前缀路由不经过 DSH 的 Connection 准入，所以每个请求先调用
-`ctx.connection.requestRejection(req)`（Host / Origin 校验 + 浏览器凭据），
-未通过直接 401/403；写操作额外要求 `content-type: application/json` 与
-`x-dsh-session-tidy: 1` 头，跨源页面无法绕过 CORS 预检伪造。
+访问控制（DSH >= 0.3）：`webServer.register({ auth: 'required' })` 由宿主做
+Host / Origin / 浏览器凭据准入，handler 入口用 `applyPeerGuard(peer, res)`
+要求 owner Peer；写操作额外要求 `content-type: application/json` 与
+`x-dsh-session-tidy: 1` 头。DSH 0.3 已移除旧的 `connection.requestRejection`，
+旧守卫会让所有请求 403（这就是“整理会话 / 归档目录 读取失败 forbidden”的原因）。
 
 ## 开发
 
@@ -77,6 +95,7 @@ node build.mjs            # 构建 lib/client.js（零依赖，产物可 node --
 node verify/plan.test.mjs # 规则单测
 node verify/routes.test.mjs
 node verify/client.test.mjs
+node verify/archive-routing.test.mjs
 ```
 
 改 Host 代码后必须重启 DSH（Node ESM 按 URL 缓存）；只改 `src/runtime/` 时重跑 build 并刷新页面。

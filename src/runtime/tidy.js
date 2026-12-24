@@ -11,6 +11,7 @@
 const API_BASE = '/session-tidy-api';
 const DOCK_ID = 'session-tidy';
 const OVERLAY_ID = 'session-tidy-overlay';
+const ARCHIVE_PANEL_ID = 'session-tidy-archive';
 const STYLE_ID = 'dsh-session-tidy-style';
 const PLAN_TTL_MS = 60_000;
 const APPLY_CHUNK = 6;
@@ -936,6 +937,224 @@ function Overlay() {
 }
 
 /* ------------------------------------------------------------------ */
+/* 侧栏「归档目录」：按内容分类显示已归档对话的名称                    */
+/* ------------------------------------------------------------------ */
+
+function ArchiveIcon(props) {
+  const size = (props && props.size) || 18;
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 1.6,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      'aria-hidden': 'true',
+    },
+    h('rect', { x: 3.5, y: 4, width: 17, height: 5, rx: 1.6 }),
+    h('path', { d: 'M5 9v9.2A1.8 1.8 0 0 0 6.8 20h10.4a1.8 1.8 0 0 0 1.8-1.8V9' }),
+    h('path', { d: 'M9.5 13.2h5' })
+  );
+}
+
+function ArchivePanel(props) {
+  const workspaces = props && props.workspaces;
+  const [phase, setPhase] = React.useState('loading');
+  const [data, setData] = React.useState(null);
+  const [error, setError] = React.useState(null);
+  const [query, setQuery] = React.useState('');
+  const [filter, setFilter] = React.useState('all');
+  const [token, setToken] = React.useState(0);
+
+  React.useEffect(() => {
+    let alive = true;
+    setPhase('loading');
+    setError(null);
+    request('/archive-catalog')
+      .then((value) => {
+        if (!alive) return;
+        setData(value);
+        setPhase('ready');
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : String(err));
+        setPhase('error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token]);
+
+  React.useEffect(() => {
+    const refresh = () => setToken((value) => value + 1);
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+
+  React.useEffect(() => {
+    const list = workspaces && workspaces.list;
+    if (!list || typeof list.subscribe !== 'function' || typeof list.getSnapshot !== 'function') return undefined;
+    const signature = () => {
+      const snapshot = list.getSnapshot();
+      return Array.isArray(snapshot && snapshot.archivedSessionIds)
+        ? snapshot.archivedSessionIds.join('|')
+        : '';
+    };
+    let previous = signature();
+    return list.subscribe(() => {
+      const next = signature();
+      if (next === previous) return;
+      previous = next;
+      setToken((value) => value + 1);
+    });
+  }, [workspaces]);
+
+  const totals = (data && data.totals) || { archived: 0, classified: 0, empty: 0 };
+  const categories = (data && Array.isArray(data.categories) && data.categories) || [];
+  const needle = query.trim().toLowerCase();
+  const visible = categories
+    .filter((category) => filter === 'all' || category.label === filter)
+    .map((category) => ({
+      ...category,
+      visibleItems: (category.items || []).filter(
+        (item) =>
+          !needle ||
+          String(item.title || '').toLowerCase().includes(needle) ||
+          String(item.sessionId || '').toLowerCase().includes(needle)
+      ),
+    }))
+    .filter((category) => category.visibleItems.length > 0);
+  const visibleCount = visible.reduce((sum, category) => sum + category.visibleItems.length, 0);
+
+  const header = h(
+    'header',
+    { className: 'sa-hero' },
+    h(
+      'div',
+      { className: 'sa-hero-copy' },
+      h('p', { className: 'sa-eyebrow' }, 'DSH-SESSION-TIDY / ARCHIVE'),
+      h('h1', { className: 'sa-title' }, '归档目录'),
+      h(
+        'p',
+        { className: 'sa-sub' },
+        '按内容分类显示已归档对话的名称。归档只是隐藏会话，不会删除；空会话继续留在 ~/.dsh/sessions。'
+      )
+    ),
+    h(
+      'div',
+      { className: 'sa-totals' },
+      h('div', { className: 'sa-total' }, h('b', null, String(totals.archived)), h('span', null, '条归档')),
+      h('div', { className: 'sa-total sa-total--main' }, h('b', null, String(totals.classified)), h('span', null, '条已分类')),
+      h('div', { className: 'sa-total' }, h('b', null, String(totals.empty)), h('span', null, '条空会话未分类'))
+    )
+  );
+
+  const toolbar = h(
+    'div',
+    { className: 'sa-toolbar' },
+    h('input', {
+      type: 'search',
+      className: 'sa-search',
+      placeholder: '搜索对话名称或 session ID…',
+      value: query,
+      onChange: (event) => setQuery(event.target.value),
+      'aria-label': '搜索归档会话',
+    }),
+    h(
+      'select',
+      {
+        className: 'sa-select',
+        value: filter,
+        onChange: (event) => setFilter(event.target.value),
+        'aria-label': '按分类筛选',
+      },
+      h('option', { value: 'all' }, `全部分类（${totals.classified}）`),
+      ...categories.map((category) =>
+        h('option', { key: category.label, value: category.label }, `${category.label}（${category.count}）`)
+      )
+    ),
+    h(
+      'button',
+      { type: 'button', className: 'sa-refresh', onClick: () => setToken((value) => value + 1), disabled: phase === 'loading' },
+      phase === 'loading' ? '刷新中…' : '刷新'
+    ),
+    h('span', { className: 'sa-hit' }, needle || filter !== 'all' ? `${visibleCount} / ${totals.classified} 条` : '')
+  );
+
+  let body;
+  if (!data && phase === 'loading') {
+    body = h('p', { className: 'sa-state' }, '正在读取归档目录…');
+  } else if (!data) {
+    body = h(
+      'div',
+      { className: 'sa-state sa-state--error' },
+      h('strong', null, '归档目录读取失败'),
+      h('span', null, error || '未知错误'),
+      h('button', { type: 'button', className: 'sa-refresh', onClick: () => setToken((value) => value + 1) }, '重试')
+    );
+  } else if (visible.length === 0) {
+    body = h('p', { className: 'sa-state' }, '没有匹配的已分类对话。');
+  } else {
+    body = h(
+      'div',
+      { className: 'sa-groups' },
+      visible.map((category) =>
+        h(
+          'section',
+          { className: 'sa-group', key: category.label },
+          h(
+            'div',
+            { className: 'sa-group-head' },
+            h('h2', { className: 'sa-group-title' }, category.label),
+            h('span', { className: 'sa-group-hint' }, category.hint || ''),
+            h('span', { className: 'sa-group-count' }, `${category.visibleItems.length} 条`)
+          ),
+          h(
+            'ul',
+            { className: 'sa-list' },
+            category.visibleItems.map((item) =>
+              h(
+                'li',
+                { className: 'sa-item', key: item.sessionId },
+                h('span', { className: 'sa-item-title' }, item.title || '（无标题）'),
+                h(
+                  'span',
+                  { className: 'sa-item-meta' },
+                  `${formatDate(item.lastPromptAt || item.createdAt)} · ${String(item.sessionId).slice(0, 8)}`
+                )
+              )
+            )
+          )
+        )
+      )
+    );
+  }
+
+  return h(
+    'div',
+    { className: 'sa-root' },
+    h(
+      'div',
+      { className: 'sa-wrap' },
+      header,
+      data ? toolbar : null,
+      error && data ? h('p', { className: 'sa-error-line' }, `刷新失败：${error}`) : null,
+      body,
+      h(
+        'p',
+        { className: 'sa-foot' },
+        '自动分类：在 DSH 点会话「归档」或使用「会话整理」后，按标题 + 首句初分；分类不确定会落到「其他」。'
+      )
+    )
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* 插件入口                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -956,6 +1175,7 @@ function injectStyles() {
 
 function apply(ctx) {
   const removeStyles = injectStyles();
+  const workspaces = typeof ctx.get === 'function' ? ctx.get('workspaces') : undefined;
   ctx.effect(() => () => removeStyles(), 'session-tidy: styles');
 
   ctx.slots.inject('conversation.input.dock', () =>
@@ -966,14 +1186,32 @@ function apply(ctx) {
     ctx.slots.register({ name: 'shell.overlay', id: OVERLAY_ID, order: 40 }, Overlay)
   );
 
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id: ARCHIVE_PANEL_ID, order: 6, label: () => '归档目录' },
+      ArchiveIcon
+    )
+  );
+
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: ARCHIVE_PANEL_ID }, () =>
+      h(ArchivePanel, { workspaces })
+    )
+  );
+
   ctx.effect(() => {
     window.__DSH_SESSION_TIDY__ = {
       dockId: DOCK_ID,
       overlayId: OVERLAY_ID,
+      archivePanelId: ARCHIVE_PANEL_ID,
       apiBase: API_BASE,
-      components: { DockEntry, Overlay },
+      components: { DockEntry, Overlay, ArchivePanel, ArchiveIcon },
       open: () => setOpen(true),
       close: () => setOpen(false),
+      openArchive: () => {
+        const layout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined;
+        if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(ARCHIVE_PANEL_ID);
+      },
       plan: () => (store.state.plan ? store.state.plan : loadPlan({ refresh: true })),
     };
     return () => {

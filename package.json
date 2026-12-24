@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-tidy",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "description": "DeepSeek Harness 插件：一键整理会话列表 —— 归档空白会话、清洗与去重标题、可选归档长期未活动的会话，支持整批撤销。输入框上方常驻入口。",
   "keywords": [
     "deepseek",
@@ -55,7 +55,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node verify/plan.test.mjs && node verify/routes.test.mjs && node verify/client.test.mjs"
+    "test": "node verify/plan.test.mjs && node verify/routes.test.mjs && node verify/client.test.mjs && node verify/archive-routing.test.mjs"
   },
   "repository": {
     "type": "git",

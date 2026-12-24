@@ -98,17 +98,24 @@ module.apply(ctx);
 
 assert.deepEqual(
   injections.sort(),
-  ['conversation.input.dock', 'shell.overlay'],
-  '应只注入输入框上方与帧级浮层两个插槽'
+  ['conversation.input.dock', 'main', 'shell.overlay', 'sidebar.panellist'],
+  '应注入输入框入口、浮层、侧栏归档入口和 main 面板四个插槽'
 );
-assert.equal(registrations.length, 2);
+assert.equal(registrations.length, 4);
 const dock = registrations.find((entry) => entry.options.name === 'conversation.input.dock');
 const overlay = registrations.find((entry) => entry.options.name === 'shell.overlay');
+const archiveEntry = registrations.find((entry) => entry.options.name === 'sidebar.panellist');
+const archiveMain = registrations.find((entry) => entry.options.name === 'main');
 assert.ok(dock, '应注册输入框上方入口');
 assert.equal(dock.options.id, 'session-tidy');
 assert.equal(typeof dock.component, 'function');
 assert.ok(overlay, '应注册帧级浮层');
 assert.equal(overlay.options.id, 'session-tidy-overlay');
+assert.ok(archiveEntry, '应注册侧栏「归档目录」入口');
+assert.equal(archiveEntry.options.id, 'session-tidy-archive');
+assert.equal(archiveEntry.options.label(), '归档目录');
+assert.ok(archiveMain, '应注册归档目录 main 面板');
+assert.equal(archiveMain.options.key, 'session-tidy-archive');
 
 assert.equal(styleNodes.length, 1, '样式只注入一次');
 assert.ok(styleNodes[0].textContent.includes('.st-overlay'), '样式表应包含浮层规则');
@@ -121,5 +128,7 @@ assert.equal(typeof hook.open, 'function');
 // 组件必须是可渲染的函数（不真正渲染，仅检查签名）
 assert.equal(typeof hook.components.DockEntry, 'function');
 assert.equal(typeof hook.components.Overlay, 'function');
+assert.equal(typeof hook.components.ArchivePanel, 'function');
+assert.equal(hook.archivePanelId, 'session-tidy-archive');
 
 console.log('client.test.mjs: ok');

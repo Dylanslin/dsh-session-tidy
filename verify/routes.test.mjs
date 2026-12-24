@@ -11,6 +11,7 @@ const seen = [];
 
 const engine = {
   status: () => ({ ok: true, plugin: 'dsh-session-tidy', version: '0.1.0' }),
+  archiveCatalog: async () => ({ ok: true, totals: { archived: 3, classified: 2, empty: 1 }, categories: [] }),
   plan: async (options) => {
     seen.push(['plan', options]);
     return { ok: true, refresh: Boolean(options.refresh), totals: { actionable: 2 }, groups: [] };
@@ -26,16 +27,15 @@ const engine = {
   history: async () => ({ batches: [{ id: 'b1', count: 2 }], lastUndoable: true }),
 };
 
-// 模拟 DSH 的 connection.requestRejection：undefined = 放行，403 = 拒绝
-let trustResult;
-const trust = () => trustResult;
+// 模拟 DSH 0.3 webServer 传入的 owner Peer（没有 peer = 拒绝）
+let peer = { principal: { kind: 'owner' } };
 
 const server = http.createServer((req, res) => {
   if (!req.url.startsWith(TIDY_ROUTE_BASE)) {
     res.writeHead(404).end();
     return;
   }
-  createTidyRouter(engine, { trust })(req, res);
+  createTidyRouter(engine)(req, res, peer);
 });
 
 const WRITE_HEADERS = {
@@ -76,11 +76,16 @@ try {
   assert.equal(history.data.lastUndoable, true);
 
   // DSH 准入拒绝时，读接口也必须 403
-  trustResult = 403;
+  peer = { principal: { kind: 'guest' } };
   const denied = await call('/plan');
   assert.equal(denied.status, 403);
   assert.equal(denied.data.ok, false);
-  trustResult = undefined;
+  peer = { principal: { kind: 'owner' } };
+
+  const catalog = await call('/archive-catalog');
+  assert.equal(catalog.status, 200);
+  assert.equal(catalog.data.ok, true);
+  assert.equal(catalog.data.totals.archived, 3);
 
   const applied = await call('/apply', {
     method: 'POST',
@@ -135,18 +140,11 @@ try {
   assert.equal(emptyKeep.status, 200);
   assert.equal(seen.at(-1)[1].keepPerWorkspace, undefined, '空 keep 参数不应被 Number("") 解析为 0');
 
-  // Lean-verified 回归：trust 返回 NaN/空串/越界状态码时必须失败关闭为 403
-  for (const bad of [Number.NaN, '', false, 999]) {
-    trustResult = bad;
-    const r = await call('/health');
-    assert.equal(r.status, 403, `非法守卫返回值 ${String(bad)} 必须失败关闭为 403`);
-  }
-  trustResult = undefined;
-
-  // Lean-verified 回归：未传 trust 守卫的路由器也必须失败关闭为 403
-  const bareRes = { status: null, writeHead(s) { this.status = s; }, end() {} };
-  await createTidyRouter(engine, {})({ method: 'GET', url: `${TIDY_ROUTE_BASE}/health`, headers: {} }, bareRes);
-  assert.equal(bareRes.status, 403, '缺失 trust 守卫必须按 403 拒绝');
+  // DSH 0.3：没有 owner Peer 或不是 owner 时必须失败关闭
+  peer = undefined;
+  const noPeer = await call('/health');
+  assert.equal(noPeer.status, 403, '没有 owner Peer 时必须 403');
+  peer = { principal: { kind: 'owner' } };
 
   console.log('routes.test.mjs: ok');
 } finally {
