@@ -48,16 +48,14 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
-      ]
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
     }
   },
   "scripts": {
     "build": "node build.mjs",
     "test": "node verify/plan.test.mjs && node verify/routes.test.mjs && node verify/client.test.mjs && node verify/archive-routing.test.mjs",
     "lint": "biome check .",
-    "lint:changed": "biome check --changed",
+    "lint:changed": "biome check --changed --no-errors-on-unmatched",
     "lint:fix": "biome check --write ."
   },
   "repository": {
@@ -67,5 +65,8 @@
   "homepage": "https://github.com/Dylanslin/dsh-session-tidy#readme",
   "bugs": {
     "url": "https://github.com/Dylanslin/dsh-session-tidy/issues"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4"
   }
 }
